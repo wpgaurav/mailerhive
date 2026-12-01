@@ -34,7 +34,7 @@ MailerHive updates itself through the normal WordPress plugin screen once a free
 
 No telemetry: MailerHive doesn't send usage statistics, your content or your visitors' data to gauravtiwari.org.
 
-License activation sends the license key, product ID, site URL, plugin version, WordPress version and PHP version to gauravtiwari.org, and activated sites contact the store when WordPress checks for updates. Update packages and update-screen images load from r2.gauravtiwari.org.
+License activation sends the license key, product ID, site URL, plugin version, WordPress version and PHP version to gauravtiwari.org, and activated sites contact the store when WordPress checks for updates. Without a license, WordPress's update check asks the store for the latest version with only the product ID and installed version, so new versions still show on the Updates and Plugins screens; installing one needs the license. Update packages and update-screen images load from r2.gauravtiwari.org.
 
 Substack import, remote image copying and the optional Rybbit script run only when you use them. Paid access sets `mh_reader` and `mh_member` cookies.
 

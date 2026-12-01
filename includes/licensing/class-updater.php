@@ -13,6 +13,7 @@ final class Updater {
 	const SLUG          = 'mailerhive';
 	const CACHE         = 'mailerhive_update_metadata';
 	const CACHE_SECONDS = 10800; // three hours between store checks
+	const RELEASE       = 'mailerhive_update_release'; // the public release, looked up without a license
 	const ICON          = 'https://r2.gauravtiwari.org/wp-content/uploads/2026/10/mailerhive-product-icon-512-20261011.png';
 	const BANNER        = 'https://r2.gauravtiwari.org/wp-content/uploads/2026/10/mailerhive-banner-1544x500-20261011.png';
 
@@ -31,11 +32,109 @@ final class Updater {
 		add_filter( 'plugins_api', array( $this, 'information' ), 20, 3 );
 		add_filter( 'upgrader_pre_download', array( $this, 'download' ), 10, 4 );
 		add_filter( 'upgrader_source_selection', array( $this, 'source' ), 10, 4 );
+		add_filter( 'auto_update_plugin', array( $this, 'auto_update' ), 20, 2 );
+		add_action( 'in_plugin_update_message-' . plugin_basename( MAILERHIVE_FILE ), array( $this, 'row_message' ), 10, 2 );
 		add_action( 'delete_site_transient_update_plugins', array( self::class, 'clear_cache' ) );
 	}
 
 	public static function clear_cache(): void {
 		delete_transient( self::CACHE );
+		delete_transient( self::RELEASE );
+	}
+
+	/** Why an offered update has no package, shown wherever WordPress lists it. */
+	public static function license_message(): string {
+		return __( 'Activate your MailerHive license to update. Add your key under Newsletter > Settings > License.', 'mailerhive' );
+	}
+
+	/** @return string|\WP_Error The validated release version. */
+	private static function release_version( $data ) {
+		$version = is_scalar( $data['new_version'] ?? null ) ? (string) $data['new_version'] : '';
+		if ( self::SLUG !== ( $data['slug'] ?? '' ) || ( isset( $data['product_id'] ) && (int) $data['product_id'] !== Client::PRODUCT_ID ) || ! preg_match( '/^\d+\.\d+\.\d+(?:[-+.][0-9A-Za-z.-]+)?$/D', $version ) ) {
+			return new \WP_Error( 'mailerhive_update_identity', __( 'The store returned incompatible update metadata.', 'mailerhive' ) );
+		}
+		return $version;
+	}
+
+	/**
+	 * The latest public release, looked up without a license so unlicensed sites still see new
+	 * versions. Sends only the product ID and installed version, and never carries a package.
+	 *
+	 * @return array<string,mixed>|\WP_Error|null
+	 */
+	public function release() {
+		if ( self::$fetching ) {
+			return null;
+		}
+		$cached = get_transient( self::RELEASE );
+		if ( is_array( $cached ) && ( $cached['version'] ?? '' ) === MAILERHIVE_VERSION && is_array( $cached['data'] ?? null ) ) {
+			return $cached['data'];
+		}
+		self::$fetching = true;
+		try {
+			$data = $this->client->request( 'get_license_version', array(), false );
+			if ( is_wp_error( $data ) ) {
+				return $data;
+			}
+			$version = self::release_version( $data );
+			if ( is_wp_error( $version ) ) {
+				return $version;
+			}
+			$data                = array_intersect_key( $data, array_flip( array( 'new_version', 'slug', 'product_id', 'requires', 'requires_php', 'tested', 'sections' ) ) );
+			$data['new_version'] = $version;
+			$data['package']     = '';
+			set_transient(
+				self::RELEASE,
+				array(
+					'version' => MAILERHIVE_VERSION,
+					'data'    => $data,
+				),
+				4 * HOUR_IN_SECONDS
+			);
+			return $data;
+		} finally {
+			self::$fetching = false;
+		}
+	}
+
+	/**
+	 * The release to show: licensed metadata when this site has a license, else the public one.
+	 *
+	 * @return array<string,mixed>|\WP_Error|null
+	 */
+	public function offer() {
+		return $this->license->credentials() ? $this->metadata() : $this->release();
+	}
+
+	/**
+	 * Never queue an automatic update that has no package.
+	 *
+	 * @param bool|null $update Whether to update.
+	 * @param object    $item   Update offer.
+	 */
+	public function auto_update( $update, $item ) {
+		if ( is_object( $item ) && ( $item->plugin ?? '' ) === plugin_basename( MAILERHIVE_FILE ) && empty( $item->package ) ) {
+			return false;
+		}
+		return $update;
+	}
+
+	/** Add the license line under the Plugins screen's "Automatic update is unavailable" row. */
+	public function row_message( $plugin_data, $response ): void {
+		if ( ! is_object( $response ) || ! empty( $response->package ) ) {
+			return;
+		}
+		printf(
+			' %s',
+			wp_kses(
+				sprintf(
+					/* translators: %s: License settings URL. */
+					__( '<a href="%s">Activate your MailerHive license</a> to update.', 'mailerhive' ),
+					esc_url( add_query_arg( 'tab', 'license', \MailerHive\Settings::url() ) )
+				),
+				array( 'a' => array( 'href' => true ) )
+			)
+		);
 	}
 
 	public static function package_allowed( string $url ): bool {
@@ -69,9 +168,9 @@ final class Updater {
 			if ( is_wp_error( $data ) ) {
 				return $data;
 			}
-			$version = is_scalar( $data['new_version'] ?? null ) ? (string) $data['new_version'] : '';
-			if ( self::SLUG !== ( $data['slug'] ?? '' ) || ( isset( $data['product_id'] ) && (int) $data['product_id'] !== Client::PRODUCT_ID ) || ! preg_match( '/^\d+\.\d+\.\d+(?:[-+.][0-9A-Za-z.-]+)?$/D', $version ) ) {
-				return new \WP_Error( 'mailerhive_update_identity', __( 'The store returned incompatible update metadata.', 'mailerhive' ) );
+			$version = self::release_version( $data );
+			if ( is_wp_error( $version ) ) {
+				return $version;
 			}
 			$package             = $data['package'] ?? $data['download_link'] ?? '';
 			$package             = is_string( $package ) ? $package : '';
@@ -91,7 +190,7 @@ final class Updater {
 		self::$injecting = true;
 		try {
 			$file = plugin_basename( MAILERHIVE_FILE );
-			$data = $this->metadata();
+			$data = $this->offer();
 			if ( is_wp_error( $data ) ) {
 				return $transient;
 			}
@@ -112,7 +211,10 @@ final class Updater {
 				'icons'        => array( '2x' => self::ICON, '1x' => self::ICON ),
 				'banners'      => array( 'high' => self::BANNER, 'low' => self::BANNER ),
 			);
-			if ( '' !== $data['package'] && version_compare( (string) $data['new_version'], MAILERHIVE_VERSION, '>' ) ) {
+			if ( version_compare( (string) $data['new_version'], MAILERHIVE_VERSION, '>' ) ) {
+				if ( '' === $data['package'] ) {
+					$entry->upgrade_notice = self::license_message(); // download() refuses it
+				}
 				$transient->response[ $file ] = $entry;
 				unset( $transient->no_update[ $file ] );
 			} else {
@@ -129,7 +231,7 @@ final class Updater {
 		if ( 'plugin_information' !== $action || self::SLUG !== ( $args->slug ?? '' ) ) {
 			return $result;
 		}
-		$data = $this->metadata();
+		$data = $this->offer();
 		if ( ! $data || is_wp_error( $data ) ) {
 			return $result;
 		}
@@ -158,9 +260,15 @@ final class Updater {
 		if ( plugin_basename( MAILERHIVE_FILE ) !== ( $extra['plugin'] ?? '' ) || false !== $reply ) {
 			return $reply;
 		}
+		if ( ! $this->license->credentials() ) {
+			return new \WP_Error( 'mailerhive_license_required', self::license_message() );
+		}
 		// WordPress takes the same-site store offline during bulk updates. Use the identity-bound cache there.
 		$same_host = wp_parse_url( home_url( '/' ), PHP_URL_HOST ) === wp_parse_url( Client::STORE, PHP_URL_HOST );
 		$data      = $this->metadata( ! ( $same_host && file_exists( ABSPATH . '.maintenance' ) ) );
+		if ( is_array( $data ) && empty( $data['package'] ) && version_compare( (string) $data['new_version'], MAILERHIVE_VERSION, '>' ) ) {
+			return new \WP_Error( 'mailerhive_license_required', self::license_message() );
+		}
 		if ( ! $data || is_wp_error( $data ) || empty( $data['package'] ) || ! is_string( $data['package'] ) || ! version_compare( (string) $data['new_version'], MAILERHIVE_VERSION, '>' ) ) {
 			return new \WP_Error( 'mailerhive_update_unavailable', __( 'A licensed MailerHive update is not available. Check the license and try again.', 'mailerhive' ) );
 		}

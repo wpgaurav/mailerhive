@@ -14,22 +14,29 @@ final class Client {
 	const PAGE       = self::STORE . 'product/mailerhive/';
 
 	/**
+	 * @param bool $identify False for the public release lookup, which sends only the product ID and
+	 *                       installed version: no key, site URL or environment.
 	 * @return array<string,mixed>|\WP_Error
 	 */
-	public function request( string $action, array $credentials ) {
+	public function request( string $action, array $credentials, bool $identify = true ) {
 		if ( ! in_array( $action, array( 'activate_license', 'check_license', 'deactivate_license', 'get_license_version' ), true ) ) {
 			return new \WP_Error( 'mailerhive_license_action', __( 'Unsupported license action.', 'mailerhive' ) );
 		}
-		$body     = array_merge(
-			$credentials,
-			array(
-				'item_id'          => self::PRODUCT_ID,
-				'site_url'         => home_url( '/' ),
-				'current_version'  => MAILERHIVE_VERSION,
-				'platform_version' => get_bloginfo( 'version' ),
-				'server_version'   => PHP_VERSION,
+		$body     = $identify
+			? array_merge(
+				$credentials,
+				array(
+					'item_id'          => self::PRODUCT_ID,
+					'site_url'         => home_url( '/' ),
+					'current_version'  => MAILERHIVE_VERSION,
+					'platform_version' => get_bloginfo( 'version' ),
+					'server_version'   => PHP_VERSION,
+				)
 			)
-		);
+			: array(
+				'item_id'         => self::PRODUCT_ID,
+				'current_version' => MAILERHIVE_VERSION,
+			);
 		$response = wp_remote_post(
 			self::STORE . '?fluent-cart=' . $action,
 			array(

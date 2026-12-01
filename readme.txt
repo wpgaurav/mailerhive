@@ -4,7 +4,7 @@ Tags: newsletter, mailerpress, email archive, substack import, beehiiv
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 1.5.0
+Stable tag: 1.5.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -34,7 +34,7 @@ MailerHive works without MailerPress for the archive and reading pages; email fe
 
 No telemetry: MailerHive doesn't send usage statistics, your content or your visitors' data to gauravtiwari.org.
 
-License and updates: when you activate a license, MailerHive sends the license key, the product ID, your site address and the plugin version, plus your WordPress and PHP versions, to the FluentCart store at gauravtiwari.org. It contacts the store again when you deactivate the license and when WordPress checks for updates. Nothing is sent before you enter a key. Update packages and update-screen images load from r2.gauravtiwari.org. Every feature works without a license.
+License and updates: when you activate a license, MailerHive sends the license key, the product ID, your site address and the plugin version, plus your WordPress and PHP versions, to the FluentCart store at gauravtiwari.org. It contacts the store again when you deactivate the license and when WordPress checks for updates. Before you enter a key, WordPress's update check asks the store for the latest version number and changelog, sending only the product ID and the installed plugin version: no key, site address or other data. Update packages and update-screen images load from r2.gauravtiwari.org. Every feature works without a license.
 
 Other outbound requests:
 
@@ -79,6 +79,10 @@ Yes, from Settings → Tools or with `wp mailerhive import-substack <slug>...`.
     wp mailerhive paid members|reconcile|sweep|grant|revoke|access [<args>]
 
 == Changelog ==
+
+= 1.5.1 =
+* New MailerHive versions now show under Dashboard > Updates and on the Plugins screen even without a license, with a link to the License tab. Installing the update still needs an active license: without one, the update stops with "Activate your MailerHive license to update" instead of WordPress's "Update package not available", and it is never queued as an automatic update.
+* The unlicensed version check sends only the product ID and the installed version.
 
 = 1.5.0 =
 * New Typography tab. Issue pages, the archive, and the newsletter page now use your site's own font by default, detected from the Functionalities fonts module or your theme.json, instead of a fixed font. You can also pick a system sans-serif, a book serif, or any custom font stack, and add your own font files.
